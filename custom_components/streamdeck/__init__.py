@@ -199,7 +199,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         },
     )
     if changed is False:
-        _LOGGER.error(
+        _LOGGER.debug(
             "Method async_setup_entry: Config entry %s has not been changed",
             entry.entry_id,
         )
@@ -207,9 +207,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     api.start_websocket_loop()
 
     # Add listener for entity change events
-    hass.bus.async_listen(
-        EVENT_STATE_CHANGED,
-        lambda event: on_entity_state_change(hass, entry.entry_id, event),
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            EVENT_STATE_CHANGED,
+            lambda event: on_entity_state_change(hass, entry.entry_id, event),
+        )
     )
 
     return True
@@ -307,7 +309,7 @@ class StreamDeckSelect(SelectEntity):
             },
         )
         if changed is False:
-            _LOGGER.error(
+            _LOGGER.debug(
                 "Method async_select_option: Config entry %s has not been changed",
                 self._sd_entry_id,
             )
