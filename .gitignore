@@ -1,1 +1,3 @@
 ha-core
+__pycache__/
+*.pyc
