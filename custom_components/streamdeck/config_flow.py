@@ -6,11 +6,12 @@ from urllib.parse import urlparse
 from streamdeckapi import SDInfo, StreamDeckApi, get_model
 import voluptuous as vol
 
-from homeassistant.components import ssdp, zeroconf
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_NAME, CONF_UNIQUE_ID
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
+from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import (
     AVAILABLE_PLATFORMS,
@@ -44,7 +45,7 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return info
 
-    async def async_step_ssdp(self, discovery_info: ssdp.SsdpServiceInfo) -> FlowResult:
+    async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> FlowResult:
         """Handle ssdp discovery flow."""
         location = discovery_info.ssdp_location
         hostname = urlparse(location).hostname
@@ -64,7 +65,7 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user")
 
     async def async_step_zeroconf(
-        self, discovery_info: zeroconf.ZeroconfServiceInfo
+        self, discovery_info: ZeroconfServiceInfo
     ) -> FlowResult:
         """Handle zeroconf discovery flow."""
         hostname = discovery_info.host
@@ -173,15 +174,11 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
         config_entry: ConfigEntry,
     ) -> OptionsFlow:
         """Create the options flow."""
-        return OptionsFlowHandler(config_entry)
+        return OptionsFlowHandler()
 
 
 class OptionsFlowHandler(OptionsFlow):
     """Handle a option flow."""
-
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        """Initialize options flow."""
-        self.config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -199,7 +196,7 @@ class OptionsFlowHandler(OptionsFlow):
                 },
             )
             if changed is False:
-                _LOGGER.error(
+                _LOGGER.debug(
                     "Method OptionsFlowHandler.async_step_init: Config entry %s has not been changed",
                     self.config_entry.entry_id,
                 )
