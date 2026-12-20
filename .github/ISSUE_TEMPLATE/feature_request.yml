@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a new feature or an improvement.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Got an idea? Please check the
+        [existing issues](https://github.com/baarup7500/hassio-streamdeck/issues) first,
+        and give a thumbs up there if someone already suggested it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you want to achieve, or the problem you run into today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should it work?
+      description: How you imagine the feature, for example on the Stream Deck or in Home Assistant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have tried
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Stream Deck model, screenshots, links or other context.
