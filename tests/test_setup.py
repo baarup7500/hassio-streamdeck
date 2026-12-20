@@ -7,6 +7,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import callback
 
 
 @pytest.mark.allow_hosts(["127.0.0.1"])
@@ -75,7 +76,10 @@ async def _setup_entry(hass, fake_plugin):
 async def test_unknown_button_does_not_kill_websocket(hass, fake_plugin):
     """A tap on a button HA doesn't know yet must not stop the websocket."""
     events = []
-    hass.bus.async_listen("streamdeck_singleTap", lambda e: events.append(e.data))
+    # A @callback listener runs in the event loop, so events keep their order.
+    hass.bus.async_listen(
+        "streamdeck_singleTap", callback(lambda e: events.append(e.data))
+    )
     entry = await _setup_entry(hass, fake_plugin)
     ws = fake_plugin.clients[0]
 
