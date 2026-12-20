@@ -1,8 +1,9 @@
 """The Stream Deck integration."""
+
 from __future__ import annotations
 
-import asyncio
 from enum import Enum
+from html import escape
 import logging
 import re
 
@@ -40,8 +41,9 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     Platform,
 )
-from homeassistant.core import Event, HomeAssistant, ServiceCall, State
+from homeassistant.core import Event, HomeAssistant, ServiceCall, State, callback
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
@@ -67,6 +69,7 @@ from .const import (
     DEFAULT_ICONS,
     DEFAULT_PLATFORMS,
     DOMAIN,
+    EVENT_APPEAR,
     EVENT_LONG_PRESS,
     EVENT_SHORT_PRESS,
     LIGHT_UP_DOWN_STEPS,
@@ -83,19 +86,19 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SELECT]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-def setup(hass: HomeAssistant, config: ConfigType) -> bool:
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up Stream Deck Integration."""
 
     async def sevice_sdinfo(call: ServiceCall) -> None:
         """Handle Service sdinfo."""
         entries: list[ConfigEntry] = hass.config_entries.async_entries(DOMAIN)
         for entry in entries:
-            _LOGGER.info(entry.entry_id)
-            api: StreamDeckApi = hass.data[DOMAIN][entry.entry_id][DATA_API]
+            api = hass.data.get(DOMAIN, {}).get(entry.entry_id, {}).get(DATA_API)
             if not isinstance(api, StreamDeckApi):
-                return
+                continue
             info = await api.get_info()
             if info is not None:
                 hass.bus.async_fire(
@@ -106,7 +109,6 @@ def setup(hass: HomeAssistant, config: ConfigType) -> bool:
         """Handle Service dump."""
         entries: list[ConfigEntry] = hass.config_entries.async_entries(DOMAIN)
         for entry in entries:
-            _LOGGER.info(entry.entry_id)
             hass.bus.async_fire(
                 f"{DOMAIN}_dump",
                 {
@@ -118,8 +120,8 @@ def setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
 
     # Register services
-    hass.services.register(DOMAIN, "sdinfo", sevice_sdinfo, schema=vol.Schema({}))
-    hass.services.register(DOMAIN, "dump", sevice_dump, schema=vol.Schema({}))
+    hass.services.async_register(DOMAIN, "sdinfo", sevice_sdinfo, schema=vol.Schema({}))
+    hass.services.async_register(DOMAIN, "dump", sevice_dump, schema=vol.Schema({}))
 
     return True
 
@@ -132,7 +134,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     def on_button_press(uuid: str):
         button = StreamDeckButton.get_button(hass, entry.entry_id, uuid)
+        if button is None:
+            _LOGGER.debug("Button %s is not known yet, ignoring press", uuid)
+            return
         button.button_pressed()
+
+    def on_button_appear(uuid: str):
+        buttons = entry.data.get(CONF_BUTTONS)
+        if isinstance(buttons, dict) and uuid in buttons:
+            return
+        # A button was added on the Stream Deck after setup. Reload so it gets
+        # a config entry slot and a select entity.
+        _LOGGER.info("New Stream Deck button %s appeared, reloading", uuid)
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
     def on_ws_message(msg: SDWebsocketMessage):
         hass.bus.async_fire(
@@ -140,6 +154,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         if msg.event == EVENT_SHORT_PRESS and isinstance(msg.args, str):
             on_button_press(msg.args)
+        elif msg.event == EVENT_APPEAR and isinstance(msg.args, str):
+            on_button_appear(msg.args)
         elif msg.event == EVENT_LONG_PRESS and isinstance(msg.args, str):
             # Update current entity
             entity = get_button_entity(hass, entry.entry_id, msg.args)
@@ -212,7 +228,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(
         hass.bus.async_listen(
             EVENT_STATE_CHANGED,
-            lambda event: on_entity_state_change(hass, entry.entry_id, event),
+            callback(lambda event: on_entity_state_change(hass, entry.entry_id, event)),
         )
     )
 
@@ -234,6 +250,7 @@ async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
     """Handle options update."""
     hass.data[DOMAIN][entry.entry_id][CONF_SHOW_NAME] = entry.data.get(CONF_SHOW_NAME)
     StreamDeckButton.update_all_button_icons(hass, entry.entry_id)
+    refresh_select_options(hass, entry)
 
 
 #
@@ -253,6 +270,7 @@ class StreamDeckSelect(SelectEntity):
         position: str,
         button_device: str,
         initial: str = "",
+        options: list[str] | None = None,
     ) -> None:
         """Init the select sensor."""
         self._attr_name = f"{uuid} ({position})"
@@ -261,7 +279,7 @@ class StreamDeckSelect(SelectEntity):
         self._sd_entry_id = entry_id
         self._btn_uuid = uuid
         self._enabled_platforms = enabled_platforms
-        self._attr_options = SELECT_DEFAULT_OPTIONS
+        self._attr_options = options or SELECT_DEFAULT_OPTIONS
         self._attr_current_option = initial
         self._attr_extra_state_attributes = {
             ATTR_UUID: uuid,
@@ -419,44 +437,40 @@ class StreamDeckButton:
 
     def toggle_climate(self, state: State):
         """Toggle climate entity."""
-        if state.attributes.get(climate.ATTR_HVAC_ACTION) == HVACMode.OFF:
-            asyncio.run_coroutine_threadsafe(
+        if state.state == HVACMode.OFF:
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     climate.SERVICE_TURN_ON,
                     target={CONF_ENTITY_ID: self.entity},
-                ),
-                self.hass.loop,
+                )
             )
         else:
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     climate.SERVICE_TURN_OFF,
                     target={CONF_ENTITY_ID: self.entity},
-                ),
-                self.hass.loop,
+                )
             )
 
     def toggle_media_player(self, state: State):
         """Toggle media_player entity."""
         if state.state != STATE_PLAYING:
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     SERVICE_MEDIA_PLAY,
                     target={CONF_ENTITY_ID: self.entity},
-                ),
-                self.hass.loop,
+                )
             )
         else:
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     SERVICE_MEDIA_PAUSE,
                     target={CONF_ENTITY_ID: self.entity},
-                ),
-                self.hass.loop,
+                )
             )
 
     def light_control(self, state: State):
@@ -466,14 +480,13 @@ class StreamDeckButton:
         brightness = state.attributes.get(CONF_BRIGHTNESS)
         if not isinstance(brightness, int):
             # If light is not on, turn on with smallest brightness
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     SERVICE_TURN_ON,
                     target={CONF_ENTITY_ID: state.entity_id},
                     service_data={CONF_BRIGHTNESS: LIGHT_UP_DOWN_STEPS},
-                ),
-                self.hass.loop,
+                )
             )
             return
 
@@ -484,14 +497,13 @@ class StreamDeckButton:
             brightness = max(brightness - LIGHT_UP_DOWN_STEPS, 0)
 
         # Write new brightness
-        asyncio.run_coroutine_threadsafe(
+        self.hass.async_create_task(
             self.hass.services.async_call(
                 state.domain,
                 SERVICE_TURN_ON,
                 target={CONF_ENTITY_ID: state.entity_id},
                 service_data={CONF_BRIGHTNESS: brightness},
-            ),
-            self.hass.loop,
+            )
         )
 
     def climate_control(self, state: State):
@@ -499,15 +511,14 @@ class StreamDeckButton:
 
         # Get current temperature
         temperature = state.attributes.get(ATTR_TEMPERATURE)
-        if not isinstance(temperature, int):
+        if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
             # If climate device is not on, turn on
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
-                    SERVICE_SET_TEMPERATURE,
+                    climate.SERVICE_TURN_ON,
                     target={CONF_ENTITY_ID: state.entity_id},
-                ),
-                self.hass.loop,
+                )
             )
             return
 
@@ -518,14 +529,13 @@ class StreamDeckButton:
             temperature = temperature - CLIMATE_UP_DOWN_STEPS
 
         # Write new temperature
-        asyncio.run_coroutine_threadsafe(
+        self.hass.async_create_task(
             self.hass.services.async_call(
                 state.domain,
                 SERVICE_SET_TEMPERATURE,
                 target={CONF_ENTITY_ID: state.entity_id},
                 service_data={ATTR_TEMPERATURE: temperature},
-            ),
-            self.hass.loop,
+            )
         )
 
     def media_player_control(self, state: State):
@@ -535,14 +545,13 @@ class StreamDeckButton:
         volume = state.attributes.get(ATTR_MEDIA_VOLUME_LEVEL)
         if not isinstance(volume, float):
             # If media_player device is not on, turn on with smallest volume
-            asyncio.run_coroutine_threadsafe(
+            self.hass.async_create_task(
                 self.hass.services.async_call(
                     state.domain,
                     SERVICE_VOLUME_SET,
                     target={CONF_ENTITY_ID: state.entity_id},
                     service_data={ATTR_MEDIA_VOLUME_LEVEL: VOLUME_UP_DOWN_STEPS},
-                ),
-                self.hass.loop,
+                )
             )
             return
 
@@ -553,14 +562,13 @@ class StreamDeckButton:
             volume = max(volume - VOLUME_UP_DOWN_STEPS, 0)
 
         # Write new volume
-        asyncio.run_coroutine_threadsafe(
+        self.hass.async_create_task(
             self.hass.services.async_call(
                 state.domain,
                 SERVICE_VOLUME_SET,
                 target={CONF_ENTITY_ID: state.entity_id},
                 service_data={ATTR_MEDIA_VOLUME_LEVEL: volume},
-            ),
-            self.hass.loop,
+            )
         )
 
     def button_pressed(self):
@@ -583,13 +591,12 @@ class StreamDeckButton:
             elif state.domain == Platform.MEDIA_PLAYER:
                 self.toggle_media_player(state)
             else:
-                asyncio.run_coroutine_threadsafe(
+                self.hass.async_create_task(
                     self.hass.services.async_call(
                         state.domain,
                         SERVICE_TOGGLE,
                         target={CONF_ENTITY_ID: self.entity},
-                    ),
-                    self.hass.loop,
+                    )
                 )
 
             # Save last pressed entity to use for UP and DOWN buttons
@@ -674,9 +681,7 @@ class StreamDeckButton:
                 "Method StreamDeckButton.update_icon: No entity selected for %s. Using default icon",
                 self.uuid,
             )
-            asyncio.run_coroutine_threadsafe(
-                self.api.update_icon(self.uuid, svg), self.hass.loop
-            )
+            self.hass.async_create_task(self.api.update_icon(self.uuid, svg))
             return
 
         if self.button_type in (ButtonType.PLUS_BUTTON, ButtonType.MINUS_BUTTON):
@@ -699,9 +704,7 @@ class StreamDeckButton:
                         <rect x="10" y="10" width="52" height="52" fill="{COLOR_INACTIVE}" rx="5" />
                         <rect x="15" y="31" width="42" height="10" fill="#000" />
                         </svg>"""
-                asyncio.run_coroutine_threadsafe(
-                    self.api.update_icon(self.uuid, svg), self.hass.loop
-                )
+                self.hass.async_create_task(self.api.update_icon(self.uuid, svg))
                 return
 
         # Get state
@@ -770,7 +773,7 @@ class StreamDeckButton:
                     <rect x="40" y="12" width="25" height="25" fill="{modifier_color}" rx="5" />
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
                     <rect x="50" y="17" width="5" height="15" fill="#000" />
-                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{state.name}</text>
+                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
                     <g transform="translate(14, 14) scale(0.5)">{mdi}</g>
                     </svg>"""
             elif self.button_type == ButtonType.MINUS_BUTTON:
@@ -778,7 +781,7 @@ class StreamDeckButton:
                     <rect width="72" height="72" fill="#000" />
                     <rect x="40" y="12" width="25" height="25" fill="{modifier_color}" rx="5" />
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
-                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{state.name}</text>
+                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
                     <g transform="translate(14, 14) scale(0.5)">{mdi}</g>
                     </svg>"""
             elif self.button_type == ButtonType.ENTITY_BUTTON:
@@ -809,8 +812,8 @@ class StreamDeckButton:
 
                 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
                     <rect width="72" height="72" fill="#000" />
-                    <text text-anchor="middle" x="35" y="15" fill="#fff" font-size="12">{state_text}</text>
-                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{state.name}</text>
+                    <text text-anchor="middle" x="35" y="15" fill="#fff" font-size="12">{escape(state_text)}</text>
+                    <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
                     <g transform="translate(16, 12) scale(0.5)">{mdi}</g>
                     </svg>"""
         else:
@@ -836,9 +839,7 @@ class StreamDeckButton:
                     <g transform="translate(5, 0) scale(0.8)">{mdi}</g>
                     </svg>"""
 
-        asyncio.run_coroutine_threadsafe(
-            self.api.update_icon(self.uuid, svg), self.hass.loop
-        )
+        self.hass.async_create_task(self.api.update_icon(self.uuid, svg))
 
 
 #
@@ -881,6 +882,25 @@ def get_button_entity(hass: HomeAssistant, entry_id: str, uuid: str) -> str | No
     return entity
 
 
+def select_options(hass: HomeAssistant, entry: ConfigEntry) -> list[str]:
+    """Options for the button select entities: PLUS, MINUS and all usable entities."""
+    return SELECT_DEFAULT_OPTIONS + hass.states.async_entity_ids(
+        domain_filter=entry.data.get(CONF_ENABLED_PLATFORMS, DEFAULT_PLATFORMS)
+    )
+
+
+@callback
+def refresh_select_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Update the options of all select entities of an entry."""
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if not isinstance(entry_data, dict):
+        return
+    options = select_options(hass, entry)
+    for select in entry_data.get(DATA_SELECT_ENTITIES, []):
+        if select.hass is not None and select.options != options:
+            hass.async_create_task(select.async_set_options(options))
+
+
 def on_entity_state_change(hass: HomeAssistant, entry_id: str, event: Event):
     """Handle entity state changes."""
     entity_id = event.data.get(ATTR_ENTITY_ID)
@@ -897,24 +917,9 @@ def on_entity_state_change(hass: HomeAssistant, entry_id: str, event: Event):
     if loaded_entry is None:
         return None
 
-    # Update select options
-    domain_data: dict = hass.data[DOMAIN]
-    entry_data = domain_data.get(entry_id)
-    if not isinstance(entry_data, dict):
-        return
-    selects: list[StreamDeckSelect] = entry_data[DATA_SELECT_ENTITIES]
-    for select in selects:
-        asyncio.run_coroutine_threadsafe(
-            select.async_set_options(
-                SELECT_DEFAULT_OPTIONS
-                + hass.states.async_entity_ids(
-                    domain_filter=loaded_entry.data.get(
-                        CONF_ENABLED_PLATFORMS, DEFAULT_PLATFORMS
-                    )
-                )
-            ),
-            hass.loop,
-        )
+    # Update select options when an entity is added or removed
+    if event.data.get("old_state") is None or event.data.get("new_state") is None:
+        refresh_select_options(hass, loaded_entry)
 
     buttons = loaded_entry.data.get(CONF_BUTTONS)
     if not isinstance(buttons, dict):

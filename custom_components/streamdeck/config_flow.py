@@ -1,4 +1,5 @@
 """Config flow for Stream Deck."""
+
 import logging
 from typing import Any
 from urllib.parse import urlparse
@@ -41,7 +42,7 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
             return None
         self.unique_id = self.host
         # Prevent duplicates
-        _LOGGER.warning("Setting unique id to %s", self.unique_id)
+        _LOGGER.debug("Setting unique id to %s", self.unique_id)
         await self.async_set_unique_id(self.unique_id)
         self._abort_if_unique_id_configured()
         return info
@@ -55,15 +56,14 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_hostname")
         self.host = hostname
         info = await self._get_unique_id()
-
-        await self.async_set_unique_id(self.unique_id)
-
         if not isinstance(info, SDInfo):
             return self.async_abort(reason="no_streamdeck")
         _LOGGER.info(
             "Found Streamdeck at host %s with unique_id %s", self.host, self.unique_id
         )
-        return self.async_show_form(step_id="user")
+        self.context["title_placeholders"] = {"host": self.host}
+        # Show the normal setup form with the discovered host filled in.
+        return await self.async_step_user()
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
@@ -75,15 +75,14 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_hostname")
         self.host = hostname
         info = await self._get_unique_id()
-
-        await self.async_set_unique_id(self.unique_id)
-
         if not isinstance(info, SDInfo):
             return self.async_abort(reason="no_streamdeck")
         _LOGGER.info(
             "Found Streamdeck at host %s with unique_id %s", self.host, self.unique_id
         )
-        return self.async_show_form(step_id="user")
+        self.context["title_placeholders"] = {"host": self.host}
+        # Show the normal setup form with the discovered host filled in.
+        return await self.async_step_user()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None

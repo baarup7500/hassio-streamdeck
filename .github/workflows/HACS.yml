@@ -17,3 +17,5 @@ jobs:
         uses: "hacs/action@main"
         with:
           category: "integration"
+          # Only integrations in the HACS default store need a brands entry.
+          ignore: "brands"

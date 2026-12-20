@@ -1,11 +1,16 @@
 """Select Sensors for Stream Deck Integration."""
 
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import ButtonType, StreamDeckButton, StreamDeckSelect, device_info
+from . import (
+    ButtonType,
+    StreamDeckButton,
+    StreamDeckSelect,
+    device_info,
+    select_options,
+)
 from .api import StreamDeckApi
 from .const import (
     CONF_BUTTONS,
@@ -28,6 +33,7 @@ async def async_setup_entry(
     if info is None:
         return
 
+    options = select_options(hass, entry)
     sensors_to_add = []
     for _, button_info in info.buttons.items():
         initial = ""
@@ -59,6 +65,7 @@ async def async_setup_entry(
                 f"{button_info.position.x_pos}|{button_info.position.y_pos}",
                 button_info.device,
                 initial,
+                options,
             )
         )
 
