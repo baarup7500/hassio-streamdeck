@@ -1,4 +1,5 @@
 """Fixtures for Stream Deck tests."""
+import copy
 import json
 from types import SimpleNamespace
 
@@ -42,10 +43,10 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture
 async def fake_plugin(socket_enabled):
     """Run a fake Stream Deck plugin (HTTP + websocket) on 127.0.0.1:6153."""
-    state = SimpleNamespace(icons={}, clients=[])
+    state = SimpleNamespace(icons={}, clients=[], info=copy.deepcopy(INFO))
 
     async def info(_request):
-        return web.json_response(INFO)
+        return web.json_response(state.info)
 
     async def icon_post(request):
         state.icons[request.match_info["uuid"]] = await request.text()

@@ -5,6 +5,7 @@ the deprecated ``websockets.legacy`` client, made blocking ``requests`` calls
 and pulled in server-only dependencies. This client only needs aiohttp, which
 Home Assistant already ships.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -211,7 +212,11 @@ class StreamDeckApi:
             _LOGGER.debug("Could not parse websocket message")
             return
         if self._on_ws_message is not None:
-            self._on_ws_message(data)
+            try:
+                self._on_ws_message(data)
+            except Exception:  # noqa: BLE001
+                # A bad message must never kill the websocket loop.
+                _LOGGER.exception("Error handling websocket message %s", data.event)
 
     async def _websocket_loop(self) -> None:
         """Keep a websocket connection to the plugin open until cancelled."""
@@ -221,7 +226,10 @@ class StreamDeckApi:
                 async with self._session.ws_connect(url) as websocket:
                     _LOGGER.debug("Websocket connected to %s", url)
                     if self._on_ws_connect is not None:
-                        self._on_ws_connect()
+                        try:
+                            self._on_ws_connect()
+                        except Exception:  # noqa: BLE001
+                            _LOGGER.exception("Error in websocket connect callback")
                     while True:
                         msg = await websocket.receive(timeout=RECEIVE_TIMEOUT)
                         if msg.type == aiohttp.WSMsgType.TEXT:
@@ -243,9 +251,7 @@ class StreamDeckApi:
     def start_websocket_loop(self) -> None:
         """Start the websocket client."""
         if self._task is None or self._task.done():
-            self._task = asyncio.get_running_loop().create_task(
-                self._websocket_loop()
-            )
+            self._task = asyncio.get_running_loop().create_task(self._websocket_loop())
 
     def stop_websocket_loop(self) -> None:
         """Stop the websocket client."""
