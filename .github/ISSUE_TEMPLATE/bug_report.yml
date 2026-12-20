@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in the Stream Deck integration does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please search the
+        [existing issues](https://github.com/baarup7500/hassio-streamdeck/issues) first.
+        Problems with the Stream Deck plugin are welcome here too: pick it under
+        "Stream Deck software" below.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Link button ... to entity ...
+        2. Press the button
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      description: Shown in HACS / Marketplace, or in manifest.json.
+      placeholder: "0.0.11"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      description: Settings > About.
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Stream Deck software
+      options:
+        - Plugin for the Stream Deck app (streamdeckapi-plugin)
+        - Stream Deck API Server (Python)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: server_version
+    attributes:
+      label: Plugin / server version and OS
+      placeholder: "Plugin 2.0.0 on Windows 11"
+  - type: input
+    id: model
+    attributes:
+      label: Stream Deck model
+      placeholder: "Stream Deck MK.2, XL, Mini, +, ..."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Relevant lines from Settings > System > Logs. To get debug logs, add
+        `custom_components.streamdeck: debug` under `logger:` in configuration.yaml.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, configuration, or other context.

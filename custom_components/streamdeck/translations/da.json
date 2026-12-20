@@ -1,0 +1,60 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Enheden er allerede konfigureret",
+      "no_devices_found": "Ingen enheder fundet på netværket",
+      "no_hostname": "Kan ikke finde værtsnavnet ud fra opdagelsen",
+      "no_streamdeck": "Enheden er ikke et Stream Deck",
+      "single_instance_allowed": "Allerede konfigureret. Kun én konfiguration er mulig."
+    },
+    "error": {
+      "cannot_connect": "Kunne ikke oprette forbindelse"
+    },
+    "flow_title": "Stream Deck ({host})",
+    "step": {
+      "confirm": {
+        "description": "Vil du starte opsætningen?"
+      },
+      "user": {
+        "data": {
+          "enabled_platforms": "Aktiverede platforme",
+          "host": "Vært",
+          "name": "Navn",
+          "show_name": "Vis enhedens navn"
+        }
+      }
+    }
+  },
+  "options": {
+    "abort": {
+      "options_saved": "Indstillinger gemt"
+    },
+    "step": {
+      "init": {
+        "data": {
+          "enabled_platforms": "Aktiverede platforme",
+          "show_name": "Vis enhedens navn"
+        }
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "single_tap": "Knap \"{subtype}\" trykket én gang",
+      "double_tap": "Knap \"{subtype}\" trykket to gange",
+      "long_press": "Knap \"{subtype}\" holdt nede",
+      "key_down": "Knap \"{subtype}\" trykket ned",
+      "key_up": "Knap \"{subtype}\" sluppet"
+    }
+  },
+  "services": {
+    "sdinfo": {
+      "name": "Hent Stream Deck-info",
+      "description": "Henter Stream Deck-integrationens aktuelle tilstand. Tjenesten udløser en \"streamdeck_status\"-hændelse"
+    },
+    "dump": {
+      "name": "Dump konfigurationsposter",
+      "description": "Dumper integrationens konfigurationsposter"
+    }
+  }
+}
