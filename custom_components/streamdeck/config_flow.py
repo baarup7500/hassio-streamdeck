@@ -3,16 +3,17 @@ import logging
 from typing import Any
 from urllib.parse import urlparse
 
-from streamdeckapi import SDInfo, StreamDeckApi, get_model
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_MODEL, CONF_NAME, CONF_UNIQUE_ID
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
+from .api import SDInfo, StreamDeckApi, get_model
 from .const import (
     AVAILABLE_PLATFORMS,
     CONF_BUTTONS,
@@ -33,7 +34,7 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
     unique_id: str | None = None
 
     async def _get_unique_id(self) -> SDInfo | None:
-        deck = StreamDeckApi(self.host)
+        deck = StreamDeckApi(self.host, async_get_clientsession(self.hass))
         info = await deck.get_info()
         if not isinstance(info, SDInfo) or len(info.devices) == 0:
             self.unique_id = self.host
@@ -97,7 +98,7 @@ class StreamDeckConfigFlow(ConfigFlow, domain=DOMAIN):
 
         errors: dict[str, str] = {}
         if self.host is not None and self.unique_id is not None:
-            deck = StreamDeckApi(self.host)
+            deck = StreamDeckApi(self.host, async_get_clientsession(self.hass))
             info = await deck.get_info()
 
             if not isinstance(info, SDInfo):

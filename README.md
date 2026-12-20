@@ -21,3 +21,11 @@ The integration allows you to link a Home Assistant Entity to a Stream Deck Butt
 You can select the Entity from a list of available Entities.
 
 You can also select the `>>PLUS<<` or `>>MINUS<<` option to be able to control `light` brightness, temperature of `climate` platform entities or volume of `media_player` platform entities.
+
+## Development
+Run the tests with:
+
+```sh
+pip install -r requirements_test.txt
+pytest
+```
