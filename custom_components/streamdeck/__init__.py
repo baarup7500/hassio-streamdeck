@@ -43,7 +43,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import Event, HomeAssistant, ServiceCall, State, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
@@ -149,9 +149,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
     def on_ws_message(msg: SDWebsocketMessage):
-        hass.bus.async_fire(
-            f"{DOMAIN}_{msg.event}", {CONF_HOST: host, CONF_EVENT_DATA: msg.args}
+        event_data = {CONF_HOST: host, CONF_EVENT_DATA: msg.args}
+        device = dr.async_get(hass).async_get_device(
+            identifiers={(DOMAIN, entry.data.get(CONF_UNIQUE_ID))}
         )
+        if device is not None:
+            # Lets device triggers match the event to this Stream Deck.
+            event_data[ATTR_DEVICE_ID] = device.id
+        hass.bus.async_fire(f"{DOMAIN}_{msg.event}", event_data)
         if msg.event == EVENT_SHORT_PRESS and isinstance(msg.args, str):
             on_button_press(msg.args)
         elif msg.event == EVENT_APPEAR and isinstance(msg.args, str):

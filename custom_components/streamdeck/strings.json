@@ -37,5 +37,14 @@
     "abort": {
       "options_saved": "Options saved"
     }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "single_tap": "Button \"{subtype}\" tapped once",
+      "double_tap": "Button \"{subtype}\" tapped twice",
+      "long_press": "Button \"{subtype}\" held",
+      "key_down": "Button \"{subtype}\" pushed down",
+      "key_up": "Button \"{subtype}\" released"
+    }
   }
 }
