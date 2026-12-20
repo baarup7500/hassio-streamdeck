@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Stream Deck plugin problems
+    url: https://github.com/baarup7500/streamdeckapi-plugin/issues
+    about: Problems with the plugin for the Stream Deck app go here.
   - name: Home Assistant Community
     url: https://community.home-assistant.io/
     about: General questions about Home Assistant and automations.

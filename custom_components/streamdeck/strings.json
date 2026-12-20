@@ -30,7 +30,11 @@
       "init": {
         "data": {
           "show_name": "Show Entity Name",
-          "enabled_platforms": "Enabled Platforms"
+          "enabled_platforms": "Enabled Platforms",
+          "climate_step": "Thermostat step for +/-"
+        },
+        "data_description": {
+          "climate_step": "How many degrees the target temperature changes per press on + or -."
         }
       }
     },

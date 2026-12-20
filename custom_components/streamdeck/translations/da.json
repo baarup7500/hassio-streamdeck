@@ -33,7 +33,11 @@
       "init": {
         "data": {
           "enabled_platforms": "Aktiverede platforme",
-          "show_name": "Vis enhedens navn"
+          "show_name": "Vis enhedens navn",
+          "climate_step": "Termostat-trin for +/-"
+        },
+        "data_description": {
+          "climate_step": "Hvor mange grader måltemperaturen ændres pr. tryk på + eller -."
         }
       }
     }

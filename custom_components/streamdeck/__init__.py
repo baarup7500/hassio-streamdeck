@@ -51,8 +51,8 @@ from homeassistant.helpers.typing import ConfigType
 from .api import SDWebsocketMessage, StreamDeckApi
 from .const import (
     ATTR_POSITION,
+    ACTION_PLATFORMS,
     ATTR_UUID,
-    CLIMATE_UP_DOWN_STEPS,
     COLOR_ACTIVE,
     COLOR_INACTIVE,
     COLOR_MODIFIER,
@@ -60,12 +60,14 @@ from .const import (
     COLOR_ON,
     COLOR_UNAVAILABLE,
     CONF_BUTTONS,
+    CONF_CLIMATE_STEP,
     CONF_ENABLED_PLATFORMS,
     CONF_SHOW_NAME,
     CONF_VERSION,
     DATA_API,
     DATA_CURRENT_ENTITY,
     DATA_SELECT_ENTITIES,
+    DEFAULT_CLIMATE_STEP,
     DEFAULT_ICONS,
     DEFAULT_PLATFORMS,
     DOMAIN,
@@ -511,6 +513,24 @@ class StreamDeckButton:
             )
         )
 
+    def climate_step(self) -> float:
+        """Degrees the target temperature changes per +/- press."""
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        step = entry.data.get(CONF_CLIMATE_STEP) if entry is not None else None
+        if not isinstance(step, (int, float)) or isinstance(step, bool) or step <= 0:
+            return DEFAULT_CLIMATE_STEP
+        return float(step)
+
+    def run_action(self, state: State):
+        """Run a script or scene, or press a button."""
+        self.hass.async_create_task(
+            self.hass.services.async_call(
+                state.domain,
+                ACTION_PLATFORMS[state.domain],
+                target={CONF_ENTITY_ID: state.entity_id},
+            )
+        )
+
     def climate_control(self, state: State):
         """Handle climate controls."""
 
@@ -528,10 +548,20 @@ class StreamDeckButton:
             return
 
         # Update temperature
+        step = self.climate_step()
         if self.button_type == ButtonType.PLUS_BUTTON:
-            temperature = temperature + CLIMATE_UP_DOWN_STEPS
+            temperature = temperature + step
         elif self.button_type == ButtonType.MINUS_BUTTON:
-            temperature = temperature - CLIMATE_UP_DOWN_STEPS
+            temperature = temperature - step
+
+        # Stay inside the range the thermostat accepts
+        min_temp = state.attributes.get(climate.ATTR_MIN_TEMP)
+        max_temp = state.attributes.get(climate.ATTR_MAX_TEMP)
+        if isinstance(min_temp, (int, float)):
+            temperature = max(temperature, min_temp)
+        if isinstance(max_temp, (int, float)):
+            temperature = min(temperature, max_temp)
+        temperature = round(temperature, 2)
 
         # Write new temperature
         self.hass.async_create_task(
@@ -584,6 +614,12 @@ class StreamDeckButton:
             state = self.hass.states.get(self.entity)
             if state is None:
                 _LOGGER.warning("Method StreamDeckButton.button_pressed: state is None")
+                return
+
+            # Scripts, scenes and buttons run once. They don't become the
+            # entity that the + and - buttons control.
+            if state.domain in ACTION_PLATFORMS:
+                self.run_action(state)
                 return
 
             # Check if domain can be toggled
@@ -794,7 +830,10 @@ class StreamDeckButton:
                     f'{state.state}{state.attributes.get(ATTR_UNIT_OF_MEASUREMENT, "")}'
                 )
 
-                if (
+                if state.domain in ACTION_PLATFORMS:
+                    # Their state is a timestamp or on/off, not worth showing.
+                    state_text = ""
+                elif (
                     state.domain == Platform.LIGHT
                     and state.attributes.get(CONF_BRIGHTNESS) is not None
                 ):
