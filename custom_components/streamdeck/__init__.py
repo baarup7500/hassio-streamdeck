@@ -7,7 +7,6 @@ import logging
 import re
 
 from mdiicons import MDI
-from streamdeckapi import SDWebsocketMessage, StreamDeckApi
 import voluptuous as vol
 
 from homeassistant.components import climate
@@ -44,8 +43,10 @@ from homeassistant.const import (
 from homeassistant.core import Event, HomeAssistant, ServiceCall, State
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .api import SDWebsocketMessage, StreamDeckApi
 from .const import (
     ATTR_POSITION,
     ATTR_UUID,
@@ -159,6 +160,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Create API client
     hass.data[DOMAIN][entry.entry_id][DATA_API] = StreamDeckApi(
         host,
+        async_get_clientsession(hass),
         on_ws_message=on_ws_message,
         on_ws_connect=lambda: StreamDeckButton.update_all_button_icons(
             hass, entry.entry_id
