@@ -1,13 +1,13 @@
 {
   "domain": "streamdeck",
   "name": "Stream Deck",
-  "codeowners": ["@Patrick762"],
+  "codeowners": ["@baarup7500"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/Patrick762/hassio-streamdeck",
+  "documentation": "https://github.com/baarup7500/hassio-streamdeck",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/Patrick762/hassio-streamdeck/issues",
+  "issue_tracker": "https://github.com/baarup7500/hassio-streamdeck/issues",
   "requirements": ["mdiicons==0.0.2", "streamdeckapi==0.0.13"],
   "ssdp": [
     {
