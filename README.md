@@ -27,6 +27,13 @@ The integration allows you to link a Home Assistant Entity to a Stream Deck Butt
 You can select the Entity from a list of available Entities.
 
 You can also select the `>>PLUS<<` or `>>MINUS<<` option to be able to control `light` brightness, temperature of `climate` platform entities or volume of `media_player` platform entities.
+Press an entity button first to pick what `>>PLUS<<` and `>>MINUS<<` control.
+How many degrees a thermostat changes per press (0.5 by default) is set under
+**Configure** on the integration.
+
+Scripts, scenes, buttons and input buttons can also be linked to a Stream Deck
+button. Enable their platforms under **Configure**, then pick the entity: a
+press runs the script or scene, or presses the button.
 
 ## Automations
 Every button press can start an automation. Each button you place on the

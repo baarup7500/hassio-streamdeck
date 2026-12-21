@@ -16,6 +16,7 @@ CONF_BUTTONS = "buttons"
 CONF_ENABLED_PLATFORMS = "enabled_platforms"
 CONF_VERSION = "version"
 CONF_SHOW_NAME = "show_name"
+CONF_CLIMATE_STEP = "climate_step"
 
 TOGGLEABLE_PLATFORMS = [
     climate.DOMAIN,
@@ -42,13 +43,28 @@ DEFAULT_ICONS = {
     Platform.SIREN: "mdi:bullhorn",
     Platform.SWITCH: "mdi:toggle-switch-variant",
     Platform.VACUUM: "mdi:vacuum",
+    "script": "mdi:script-text-play",
+    "scene": "mdi:palette",
+    "button": "mdi:gesture-tap-button",
+    "input_button": "mdi:gesture-tap-button",
 }
+# Platforms whose entities run an action when pressed instead of toggling.
+# Maps the platform to the service that is called.
+ACTION_PLATFORMS = {
+    "script": "turn_on",
+    "scene": "turn_on",
+    "button": "press",
+    "input_button": "press",
+}
+
 UP_DOWN_PLATFORMS = [climate.DOMAIN, Platform.LIGHT, Platform.MEDIA_PLAYER]
 LIGHT_UP_DOWN_STEPS = 15
-CLIMATE_UP_DOWN_STEPS = 5
+DEFAULT_CLIMATE_STEP = 0.5
+MIN_CLIMATE_STEP = 0.1
+MAX_CLIMATE_STEP = 5.0
 VOLUME_UP_DOWN_STEPS = 0.1
 
-AVAILABLE_PLATFORMS: list[str] = TOGGLEABLE_PLATFORMS
+AVAILABLE_PLATFORMS: list[str] = [*TOGGLEABLE_PLATFORMS, *ACTION_PLATFORMS]
 DEFAULT_PLATFORMS: list[str] = [climate.DOMAIN, Platform.LIGHT]
 
 SELECT_OPTION_UP = ">>PLUS<<"

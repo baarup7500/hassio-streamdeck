@@ -18,11 +18,15 @@ from .api import SDInfo, StreamDeckApi, get_model
 from .const import (
     AVAILABLE_PLATFORMS,
     CONF_BUTTONS,
+    CONF_CLIMATE_STEP,
     CONF_ENABLED_PLATFORMS,
     CONF_SHOW_NAME,
     CONF_VERSION,
+    DEFAULT_CLIMATE_STEP,
     DEFAULT_PLATFORMS,
     DOMAIN,
+    MAX_CLIMATE_STEP,
+    MIN_CLIMATE_STEP,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -185,28 +189,21 @@ class OptionsFlowHandler(OptionsFlow):
     ) -> FlowResult:
         """Manage the options."""
         if user_input is not None:
+            options = {
+                CONF_SHOW_NAME: user_input[CONF_SHOW_NAME],
+                CONF_ENABLED_PLATFORMS: user_input[CONF_ENABLED_PLATFORMS],
+                CONF_CLIMATE_STEP: float(user_input[CONF_CLIMATE_STEP]),
+            }
             changed = self.hass.config_entries.async_update_entry(
                 self.config_entry,
-                data={
-                    **self.config_entry.data,
-                    **{
-                        CONF_SHOW_NAME: user_input[CONF_SHOW_NAME],
-                        CONF_ENABLED_PLATFORMS: user_input[CONF_ENABLED_PLATFORMS],
-                    },
-                },
+                data={**self.config_entry.data, **options},
             )
             if changed is False:
                 _LOGGER.debug(
                     "Method OptionsFlowHandler.async_step_init: Config entry %s has not been changed",
                     self.config_entry.entry_id,
                 )
-            return self.async_create_entry(
-                title="",
-                data={
-                    CONF_SHOW_NAME: user_input[CONF_SHOW_NAME],
-                    CONF_ENABLED_PLATFORMS: user_input[CONF_ENABLED_PLATFORMS],
-                },
-            )
+            return self.async_create_entry(title="", data=options)
 
         return self.async_show_form(
             step_id="init",
@@ -226,6 +223,20 @@ class OptionsFlowHandler(OptionsFlow):
                             options=AVAILABLE_PLATFORMS,
                             multiple=True,
                             mode=selector.SelectSelectorMode.LIST,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_CLIMATE_STEP,
+                        default=self.config_entry.data.get(
+                            CONF_CLIMATE_STEP, DEFAULT_CLIMATE_STEP
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_CLIMATE_STEP,
+                            max=MAX_CLIMATE_STEP,
+                            step=0.1,
+                            unit_of_measurement="°",
+                            mode=selector.NumberSelectorMode.BOX,
                         )
                     ),
                 }
