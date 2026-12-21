@@ -43,7 +43,9 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture
 async def fake_plugin(socket_enabled):
     """Run a fake Stream Deck plugin (HTTP + websocket) on 127.0.0.1:6153."""
-    state = SimpleNamespace(icons={}, clients=[], info=copy.deepcopy(INFO))
+    state = SimpleNamespace(
+        icons={}, clients=[], info=copy.deepcopy(INFO), feedback=[], timing=[]
+    )
 
     async def info(_request):
         return web.json_response(state.info)
@@ -51,6 +53,14 @@ async def fake_plugin(socket_enabled):
     async def icon_post(request):
         state.icons[request.match_info["uuid"]] = await request.text()
         return web.Response(text="Icon changed")
+
+    async def feedback_post(request):
+        state.feedback.append((request.match_info["uuid"], await request.text()))
+        return web.Response(text="Feedback shown")
+
+    async def config_post(request):
+        state.timing.append(await request.json())
+        return web.json_response(state.timing[-1])
 
     async def websocket(request):
         ws = web.WebSocketResponse()
@@ -64,6 +74,8 @@ async def fake_plugin(socket_enabled):
     app = web.Application()
     app.router.add_get("/sd/info", info)
     app.router.add_post("/sd/icon/{uuid}", icon_post)
+    app.router.add_post("/sd/feedback/{uuid}", feedback_post)
+    app.router.add_post("/sd/config", config_post)
     app.router.add_get("/", websocket)
     runner = web.AppRunner(app)
     await runner.setup()

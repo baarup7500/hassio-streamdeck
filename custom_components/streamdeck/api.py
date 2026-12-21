@@ -21,6 +21,8 @@ _LOGGER = logging.getLogger(__name__)
 PLUGIN_PORT = 6153
 PLUGIN_INFO = "/sd/info"
 PLUGIN_ICON = "/sd/icon"
+PLUGIN_FEEDBACK = "/sd/feedback"
+PLUGIN_CONFIG = "/sd/config"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=5)
 # The plugin broadcasts a status event every 10 seconds, so 60 seconds of
@@ -141,6 +143,7 @@ class StreamDeckApi:
         self._on_ws_message = on_ws_message
         self._on_ws_connect = on_ws_connect
         self._task: asyncio.Task | None = None
+        self.connected = False
 
     @property
     def host(self) -> str:
@@ -203,6 +206,47 @@ class StreamDeckApi:
             _LOGGER.debug("Error sending icon to %s: %s", url, err)
             return False
 
+    async def show_feedback(self, btn: str, kind: str) -> bool:
+        """Flash Stream Deck's check mark ("ok") or warning ("alert") on a key.
+
+        Needs plugin 2.1.0 or newer. Older plugins answer 404 and nothing happens.
+        """
+        url = f"{self._base_url}{PLUGIN_FEEDBACK}/{btn}"
+        try:
+            async with self._session.post(
+                url, data=kind.encode("utf-8"), timeout=REQUEST_TIMEOUT
+            ) as res:
+                return res.status == 200
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.debug("Error sending feedback to %s: %s", url, err)
+            return False
+
+    async def set_timing(self, long_press_ms: int, double_tap_ms: int) -> bool | None:
+        """Set the plugin's long press and double tap timing.
+
+        Returns True when the plugin took it, None when the plugin is too old
+        (before 2.1.0) to support it, and False on any other error.
+        """
+        url = f"{self._base_url}{PLUGIN_CONFIG}"
+        body = {"longPressMs": long_press_ms, "doubleTapMs": double_tap_ms}
+        try:
+            async with self._session.post(
+                url, json=body, timeout=REQUEST_TIMEOUT
+            ) as res:
+                if res.status == 404:
+                    return None
+                if res.status != 200:
+                    _LOGGER.warning(
+                        "Stream Deck plugin refused the press timing (HTTP %s): %s",
+                        res.status,
+                        await res.text(),
+                    )
+                    return False
+                return True
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.debug("Error sending press timing to %s: %s", url, err)
+            return False
+
     def _on_message(self, msg: str) -> None:
         """Parse a websocket message and hand it to the callback."""
         _LOGGER.debug("Websocket message: %s", msg)
@@ -225,6 +269,7 @@ class StreamDeckApi:
             try:
                 async with self._session.ws_connect(url) as websocket:
                     _LOGGER.debug("Websocket connected to %s", url)
+                    self.connected = True
                     if self._on_ws_connect is not None:
                         try:
                             self._on_ws_connect()
@@ -246,6 +291,8 @@ class StreamDeckApi:
                 _LOGGER.debug("Websocket to %s timed out, reconnecting", url)
             except aiohttp.ClientError as err:
                 _LOGGER.debug("Websocket to %s failed: %s", url, err)
+            finally:
+                self.connected = False
             await asyncio.sleep(RECONNECT_DELAY)
 
     def start_websocket_loop(self) -> None:

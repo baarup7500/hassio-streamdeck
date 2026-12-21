@@ -33,8 +33,10 @@ from homeassistant.const import (
     CONF_NAME,
     CONF_UNIQUE_ID,
     EVENT_STATE_CHANGED,
+    SERVICE_LOCK,
     SERVICE_TOGGLE,
     SERVICE_TURN_ON,
+    SERVICE_UNLOCK,
     SERVICE_VOLUME_SET,
     STATE_OFF,
     STATE_ON,
@@ -42,7 +44,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import Event, HomeAssistant, ServiceCall, State, callback
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -55,6 +57,7 @@ from .const import (
     ACTION_PLATFORMS,
     ATTR_UUID,
     COLOR_ACTIVE,
+    COLOR_ALERT,
     COLOR_INACTIVE,
     COLOR_MODIFIER,
     COLOR_OFF,
@@ -62,20 +65,28 @@ from .const import (
     COLOR_UNAVAILABLE,
     CONF_BUTTONS,
     CONF_CLIMATE_STEP,
+    CONF_DOUBLE_TAP_MS,
     CONF_ENABLED_PLATFORMS,
+    CONF_LONG_PRESS_MS,
+    CONF_PRESS_FEEDBACK,
     CONF_SHOW_NAME,
     CONF_VERSION,
     DATA_API,
     DATA_CURRENT_ENTITY,
     DATA_SELECT_ENTITIES,
     DEFAULT_CLIMATE_STEP,
+    DEFAULT_DOUBLE_TAP_MS,
     DEFAULT_ICONS,
+    DEFAULT_LONG_PRESS_MS,
     DEFAULT_PLATFORMS,
     DOMAIN,
     EVENT_APPEAR,
     EVENT_LONG_PRESS,
     EVENT_SHORT_PRESS,
+    FEEDBACK_ALERT,
+    FEEDBACK_OK,
     LIGHT_UP_DOWN_STEPS,
+    LOCK_ICONS,
     MANUFACTURER,
     MDI_DEFAULT,
     MDI_PREFIX,
@@ -86,6 +97,10 @@ from .const import (
     UP_DOWN_PLATFORMS,
     VOLUME_UP_DOWN_STEPS,
 )
+
+LOCK_STATE_LOCKED = "locked"
+LOCK_STATE_JAMMED = "jammed"
+LOCK_STATES_OPEN = ("unlocked", "open", "opening", "unlocking")
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SELECT, Platform.EVENT]
@@ -168,12 +183,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         elif msg.event == EVENT_APPEAR and isinstance(msg.args, str):
             on_button_appear(msg.args)
         elif msg.event == EVENT_LONG_PRESS and isinstance(msg.args, str):
+            button = StreamDeckButton.get_button(hass, entry.entry_id, msg.args)
+            if button is not None and button.long_pressed():
+                return
             # Update current entity
             entity = get_button_entity(hass, entry.entry_id, msg.args)
             if entity is None:
                 return
             hass.data[DOMAIN][entry.entry_id][DATA_CURRENT_ENTITY] = entity
             _LOGGER.info("Set current button to %s", entity)
+            if button is not None and entity != "":
+                # Confirm that + and - now control this entity.
+                button.show_feedback(FEEDBACK_OK)
             # Update icons for UP and DOWN buttons (updates all buttons, in case there are multiple)
             StreamDeckButton.update_all_button_icons(hass, entry.entry_id)
 
@@ -189,9 +210,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         host,
         async_get_clientsession(hass),
         on_ws_message=on_ws_message,
-        on_ws_connect=lambda: StreamDeckButton.update_all_button_icons(
-            hass, entry.entry_id
-        ),
+        on_ws_connect=lambda: on_ws_connect(hass, entry),
     )
     api = hass.data[DOMAIN][entry.entry_id][DATA_API]
 
@@ -262,6 +281,39 @@ async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
     hass.data[DOMAIN][entry.entry_id][CONF_SHOW_NAME] = entry.data.get(CONF_SHOW_NAME)
     StreamDeckButton.update_all_button_icons(hass, entry.entry_id)
     refresh_select_options(hass, entry)
+    await async_send_timing(hass, entry)
+
+
+def on_ws_connect(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Redraw all keys and send the press timing when the plugin connects."""
+    StreamDeckButton.update_all_button_icons(hass, entry.entry_id)
+    hass.async_create_task(async_send_timing(hass, entry))
+
+
+def press_timing(entry: ConfigEntry) -> tuple[int, int]:
+    """Long press and double tap time in milliseconds for an entry."""
+    long_press = entry.data.get(CONF_LONG_PRESS_MS, DEFAULT_LONG_PRESS_MS)
+    double_tap = entry.data.get(CONF_DOUBLE_TAP_MS, DEFAULT_DOUBLE_TAP_MS)
+    return int(long_press), int(double_tap)
+
+
+async def async_send_timing(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Send the press timing to the Stream Deck plugin."""
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if not isinstance(entry_data, dict):
+        return
+    api: StreamDeckApi = entry_data[DATA_API]
+    long_press, double_tap = press_timing(entry)
+    result = await api.set_timing(long_press, double_tap)
+    if result is None and (long_press, double_tap) != (
+        DEFAULT_LONG_PRESS_MS,
+        DEFAULT_DOUBLE_TAP_MS,
+    ):
+        _LOGGER.warning(
+            "The Stream Deck plugin at %s is older than 2.1.0 and ignores the "
+            "press timing. Update the plugin to use it",
+            api.host,
+        )
 
 
 #
@@ -446,43 +498,91 @@ class StreamDeckButton:
             return None
         return StreamDeckButton.from_dict(button_config, hass, entry_id)
 
+    def feedback_enabled(self) -> bool:
+        """Whether keys flash a check mark or warning after a press."""
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        return entry is None or entry.data.get(CONF_PRESS_FEEDBACK, True) is not False
+
+    def show_feedback(self, kind: str) -> None:
+        """Flash the plugin's check mark (FEEDBACK_OK) or warning (FEEDBACK_ALERT)."""
+        if self.feedback_enabled():
+            self.hass.async_create_task(self.api.show_feedback(self.uuid, kind))
+
+    def call_service(
+        self,
+        domain: str,
+        service: str,
+        entity_id: str,
+        service_data: dict | None = None,
+        confirm: bool = False,
+    ) -> None:
+        """Call a service in the background.
+
+        Shows a warning on the key if the call fails, and a check mark if it
+        works and ``confirm`` is set (for actions that leave nothing to see).
+        """
+
+        async def _call() -> None:
+            try:
+                await self.hass.services.async_call(
+                    domain,
+                    service,
+                    service_data,
+                    blocking=True,
+                    target={CONF_ENTITY_ID: entity_id},
+                )
+            except (HomeAssistantError, vol.Invalid) as err:
+                _LOGGER.warning(
+                    "Stream Deck key %s: %s.%s on %s failed: %s",
+                    self.uuid,
+                    domain,
+                    service,
+                    entity_id,
+                    err,
+                )
+                self.show_feedback(FEEDBACK_ALERT)
+                return
+            if confirm:
+                self.show_feedback(FEEDBACK_OK)
+
+        self.hass.async_create_task(_call())
+
+    def press_lock(self, state: State) -> None:
+        """Tap on a lock: lock it. Unlocking needs a long press."""
+        if state.state == LOCK_STATE_LOCKED:
+            # Don't unlock a door by a stray tap.
+            self.show_feedback(FEEDBACK_ALERT)
+            return
+        self.call_service(state.domain, SERVICE_LOCK, state.entity_id)
+
+    def long_pressed(self) -> bool:
+        """Handle a long press. Returns True if the press was used here."""
+        if self.button_type != ButtonType.ENTITY_BUTTON or self.entity == "":
+            return False
+        state = self.hass.states.get(self.entity)
+        if state is None or state.domain != Platform.LOCK:
+            return False
+        if state.state == STATE_UNAVAILABLE:
+            self.show_feedback(FEEDBACK_ALERT)
+        elif state.state == LOCK_STATE_LOCKED:
+            self.call_service(state.domain, SERVICE_UNLOCK, state.entity_id)
+        else:
+            self.call_service(state.domain, SERVICE_LOCK, state.entity_id)
+        return True
+
     def toggle_climate(self, state: State):
         """Toggle climate entity."""
         if state.state == HVACMode.OFF:
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    climate.SERVICE_TURN_ON,
-                    target={CONF_ENTITY_ID: self.entity},
-                )
-            )
+            self.call_service(state.domain, climate.SERVICE_TURN_ON, self.entity)
         else:
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    climate.SERVICE_TURN_OFF,
-                    target={CONF_ENTITY_ID: self.entity},
-                )
-            )
+            self.call_service(state.domain, climate.SERVICE_TURN_OFF, self.entity)
 
     def toggle_media_player(self, state: State):
         """Toggle media_player entity."""
         if state.state != STATE_PLAYING:
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    SERVICE_MEDIA_PLAY,
-                    target={CONF_ENTITY_ID: self.entity},
-                )
-            )
+            self.call_service(state.domain, SERVICE_MEDIA_PLAY, self.entity)
         else:
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    SERVICE_MEDIA_PAUSE,
-                    target={CONF_ENTITY_ID: self.entity},
-                )
-            )
+            self.call_service(state.domain, SERVICE_MEDIA_PAUSE, self.entity)
 
     def light_control(self, state: State):
         """Handle light controls."""
@@ -491,13 +591,11 @@ class StreamDeckButton:
         brightness = state.attributes.get(CONF_BRIGHTNESS)
         if not isinstance(brightness, int):
             # If light is not on, turn on with smallest brightness
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    SERVICE_TURN_ON,
-                    target={CONF_ENTITY_ID: state.entity_id},
-                    service_data={CONF_BRIGHTNESS: LIGHT_UP_DOWN_STEPS},
-                )
+            self.call_service(
+                state.domain,
+                SERVICE_TURN_ON,
+                state.entity_id,
+                {CONF_BRIGHTNESS: LIGHT_UP_DOWN_STEPS},
             )
             return
 
@@ -508,13 +606,11 @@ class StreamDeckButton:
             brightness = max(brightness - LIGHT_UP_DOWN_STEPS, 0)
 
         # Write new brightness
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                state.domain,
-                SERVICE_TURN_ON,
-                target={CONF_ENTITY_ID: state.entity_id},
-                service_data={CONF_BRIGHTNESS: brightness},
-            )
+        self.call_service(
+            state.domain,
+            SERVICE_TURN_ON,
+            state.entity_id,
+            {CONF_BRIGHTNESS: brightness},
         )
 
     def climate_step(self) -> float:
@@ -527,12 +623,11 @@ class StreamDeckButton:
 
     def run_action(self, state: State):
         """Run a script or scene, or press a button."""
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                state.domain,
-                ACTION_PLATFORMS[state.domain],
-                target={CONF_ENTITY_ID: state.entity_id},
-            )
+        self.call_service(
+            state.domain,
+            ACTION_PLATFORMS[state.domain],
+            state.entity_id,
+            confirm=True,
         )
 
     def climate_control(self, state: State):
@@ -542,13 +637,7 @@ class StreamDeckButton:
         temperature = state.attributes.get(ATTR_TEMPERATURE)
         if not isinstance(temperature, (int, float)) or isinstance(temperature, bool):
             # If climate device is not on, turn on
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    climate.SERVICE_TURN_ON,
-                    target={CONF_ENTITY_ID: state.entity_id},
-                )
-            )
+            self.call_service(state.domain, climate.SERVICE_TURN_ON, state.entity_id)
             return
 
         # Update temperature
@@ -568,13 +657,11 @@ class StreamDeckButton:
         temperature = round(temperature, 2)
 
         # Write new temperature
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                state.domain,
-                SERVICE_SET_TEMPERATURE,
-                target={CONF_ENTITY_ID: state.entity_id},
-                service_data={ATTR_TEMPERATURE: temperature},
-            )
+        self.call_service(
+            state.domain,
+            SERVICE_SET_TEMPERATURE,
+            state.entity_id,
+            {ATTR_TEMPERATURE: temperature},
         )
 
     def media_player_control(self, state: State):
@@ -584,13 +671,11 @@ class StreamDeckButton:
         volume = state.attributes.get(ATTR_MEDIA_VOLUME_LEVEL)
         if not isinstance(volume, float):
             # If media_player device is not on, turn on with smallest volume
-            self.hass.async_create_task(
-                self.hass.services.async_call(
-                    state.domain,
-                    SERVICE_VOLUME_SET,
-                    target={CONF_ENTITY_ID: state.entity_id},
-                    service_data={ATTR_MEDIA_VOLUME_LEVEL: VOLUME_UP_DOWN_STEPS},
-                )
+            self.call_service(
+                state.domain,
+                SERVICE_VOLUME_SET,
+                state.entity_id,
+                {ATTR_MEDIA_VOLUME_LEVEL: VOLUME_UP_DOWN_STEPS},
             )
             return
 
@@ -601,13 +686,11 @@ class StreamDeckButton:
             volume = max(volume - VOLUME_UP_DOWN_STEPS, 0)
 
         # Write new volume
-        self.hass.async_create_task(
-            self.hass.services.async_call(
-                state.domain,
-                SERVICE_VOLUME_SET,
-                target={CONF_ENTITY_ID: state.entity_id},
-                service_data={ATTR_MEDIA_VOLUME_LEVEL: volume},
-            )
+        self.call_service(
+            state.domain,
+            SERVICE_VOLUME_SET,
+            state.entity_id,
+            {ATTR_MEDIA_VOLUME_LEVEL: volume},
         )
 
     def button_pressed(self):
@@ -618,6 +701,14 @@ class StreamDeckButton:
             state = self.hass.states.get(self.entity)
             if state is None:
                 _LOGGER.warning("Method StreamDeckButton.button_pressed: state is None")
+                self.show_feedback(FEEDBACK_ALERT)
+                return
+            if state.state == STATE_UNAVAILABLE:
+                self.show_feedback(FEEDBACK_ALERT)
+                return
+
+            if state.domain == Platform.LOCK:
+                self.press_lock(state)
                 return
 
             # Scripts, scenes and buttons run once. They don't become the
@@ -636,13 +727,7 @@ class StreamDeckButton:
             elif state.domain == Platform.MEDIA_PLAYER:
                 self.toggle_media_player(state)
             else:
-                self.hass.async_create_task(
-                    self.hass.services.async_call(
-                        state.domain,
-                        SERVICE_TOGGLE,
-                        target={CONF_ENTITY_ID: self.entity},
-                    )
-                )
+                self.call_service(state.domain, SERVICE_TOGGLE, self.entity)
 
             # Save last pressed entity to use for UP and DOWN buttons
             self.hass.data[DOMAIN][self.entry_id][DATA_CURRENT_ENTITY] = self.entity
@@ -654,6 +739,8 @@ class StreamDeckButton:
             # Get current entity
             base_entity = self.hass.data[DOMAIN][self.entry_id][DATA_CURRENT_ENTITY]
             if base_entity is None:
+                # Nothing picked yet: tap or hold an entity key first.
+                self.show_feedback(FEEDBACK_ALERT)
                 return
 
             # Get state of current entity
@@ -766,6 +853,14 @@ class StreamDeckButton:
         modifier_color = COLOR_MODIFIER
         if state.state == STATE_UNAVAILABLE:
             icon_color = COLOR_UNAVAILABLE
+        elif state.domain == Platform.LOCK:
+            # Unlocked stands out in the "on" color, a jammed lock in red.
+            if state.state == LOCK_STATE_JAMMED:
+                icon_color = COLOR_ALERT
+            elif state.state in LOCK_STATES_OPEN:
+                icon_color = COLOR_ON
+            else:
+                icon_color = COLOR_OFF
         elif (
             state.state == STATE_ON
             or (state.domain == Platform.MEDIA_PLAYER and state.state != STATE_OFF)
@@ -800,6 +895,8 @@ class StreamDeckButton:
 
             # Try to use platform default icon
             platform_mdi = DEFAULT_ICONS.get(state.domain)
+            if state.domain == Platform.LOCK:
+                platform_mdi = LOCK_ICONS.get(state.state, platform_mdi)
             if platform_mdi is not None:
                 mdi_string = platform_mdi
                 _LOGGER.info(

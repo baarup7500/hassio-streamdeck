@@ -34,10 +34,16 @@
         "data": {
           "enabled_platforms": "Aktiverede platforme",
           "show_name": "Vis enhedens navn",
-          "climate_step": "Termostat-trin for +/-"
+          "climate_step": "Termostat-trin for +/-",
+          "press_feedback": "Vis flueben eller advarsel efter et tryk",
+          "long_press_ms": "Holdetid for langt tryk",
+          "double_tap_ms": "Ventetid for dobbelttryk"
         },
         "data_description": {
-          "climate_step": "Hvor mange grader måltemperaturen ændres pr. tryk på + eller -."
+          "climate_step": "Hvor mange grader måltemperaturen ændres pr. tryk på + eller -.",
+          "press_feedback": "Viser Stream Decks flueben, når et script, en scene eller en knap er kørt, og en advarsel, når et tryk ikke gjorde noget (enhed utilgængelig, kald fejlede, lås kræver et langt tryk). Kræver plugin 2.1.0.",
+          "long_press_ms": "Hvor længe en tast skal holdes nede for at tælle som holdt. Kræver plugin 2.1.0.",
+          "double_tap_ms": "Hvor længe der ventes på et andet tryk. Et enkelt tryk sendes efter denne ventetid, så en lavere værdi får tasterne til at reagere hurtigere. 0 slår dobbelttryk fra, og enkelte tryk sendes med det samme. Kræver plugin 2.1.0."
         }
       }
     }

@@ -35,6 +35,41 @@ Scripts, scenes, buttons and input buttons can also be linked to a Stream Deck
 button. Enable their platforms under **Configure**, then pick the entity: a
 press runs the script or scene, or presses the button.
 
+Locks can be linked too (enable the `lock` platform). A tap locks the lock. A
+locked lock is only unlocked by holding the key (long press), so a stray tap
+never opens the door; a tap on a locked lock shows a warning instead.
+
+### What the keys show
+Each key draws the linked entity's icon in its state color: yellow when on,
+playing, heating or unlocked, blue when off or locked, grey when unavailable
+and red when a lock is jammed. With **Show Entity Name** on, the key also shows
+the entity's name and its state, such as brightness in %, target temperature
+or volume. The key is redrawn every time the entity changes, whether it was
+changed from the Stream Deck or anywhere else.
+
+After a press the key can flash Stream Deck's own feedback: a check mark when
+a script, scene or button ran, or when a long press picked what `>>PLUS<<` and
+`>>MINUS<<` control, and a warning triangle when the press did nothing (the
+entity is unavailable, the call failed, or a locked lock was tapped). Turn it
+off with **Show a check mark or warning after a press** under **Configure**.
+
+### Press timing
+Under **Configure** you can set how long a key must be held to count as a long
+press (700 ms by default) and how long to wait for a second tap (300 ms by
+default). A single tap is only sent after that wait, so a shorter wait makes
+keys react faster. Set it to 0 to turn double tap off; single taps are then
+sent at once.
+
+Key feedback and press timing need version 2.1.0 or newer of the Stream Deck
+plugin. With an older plugin they are ignored and everything else works.
+
+### Diagnostics
+If something does not work, open the Stream Deck device in Home Assistant and
+choose **Download diagnostics**. The file lists your keys, what they are
+linked to, the plugin version and timing, and whether Home Assistant is
+connected to the plugin. Your Stream Deck's address is removed from the file.
+Attach it to an [issue](https://github.com/baarup7500/hassio-streamdeck/issues).
+
 ## Automations
 Every button press can start an automation. Each button you place on the
 Stream Deck (the Home Assistant action in the Stream Deck app) gets its own
