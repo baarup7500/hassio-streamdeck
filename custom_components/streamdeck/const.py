@@ -59,14 +59,17 @@ DEFAULT_ICONS = {
     "scene": "mdi:palette",
     "button": "mdi:gesture-tap-button",
     "input_button": "mdi:gesture-tap-button",
-    Platform.LOCK: "mdi:lock",
+    Platform.LOCK: "mdi:door-closed-lock",
 }
 # Icons for locks that have no icon of their own, by state.
 LOCK_ICONS = {
-    "locked": "mdi:lock",
-    "unlocked": "mdi:lock-open-variant",
-    "open": "mdi:lock-open-variant",
-    "jammed": "mdi:lock-alert",
+    "locked": "mdi:door-closed-lock",
+    "locking": "mdi:door-closed",
+    "unlocking": "mdi:door-closed",
+    "unlocked": "mdi:door-open",
+    "opening": "mdi:door-open",
+    "open": "mdi:door-open",
+    "jammed": "mdi:door-closed",
 }
 # Platforms whose entities run an action when pressed instead of toggling.
 # Maps the platform to the service that is called.
@@ -120,3 +123,5 @@ COLOR_INACTIVE = "#6f6f6f"
 COLOR_UNAVAILABLE = "#6f6f6f"
 COLOR_MODIFIER = "#ffc107"
 COLOR_ALERT = "#db4437"
+COLOR_LOCKED = "#db4437"
+COLOR_UNLOCKED = "#4caf50"
