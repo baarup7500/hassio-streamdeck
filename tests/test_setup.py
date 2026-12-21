@@ -148,6 +148,9 @@ async def test_entity_state_change_updates_icon(hass, fake_plugin):
     svg = fake_plugin.icons["aaa-bbb-ccc"]
     assert "Desk &amp; &lt;Lamp&gt;" in svg
     assert "100%" in svg
+    # The light icon is drawn inline: Stream Deck ignores nested <svg>.
+    assert svg.count("<svg") == 1
+    assert "<path" in svg
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

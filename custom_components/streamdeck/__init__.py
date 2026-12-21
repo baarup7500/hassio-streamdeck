@@ -916,7 +916,7 @@ class StreamDeckButton:
             # A lock key shows only a large door icon; its color is the state.
             svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
                 <rect width="72" height="72" fill="#000" />
-                <g transform="translate(5, 0) scale(0.85)">{mdi}</g>
+                {place_icon(mdi, 5, 0, 0.85)}
                 </svg>"""
         elif self.hass.data[DOMAIN][self.entry_id][CONF_SHOW_NAME] is True:
             if self.button_type == ButtonType.PLUS_BUTTON:
@@ -926,7 +926,7 @@ class StreamDeckButton:
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
                     <rect x="50" y="17" width="5" height="15" fill="#000" />
                     <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
-                    <g transform="translate(14, 14) scale(0.5)">{mdi}</g>
+                    {place_icon(mdi, 14, 14, 0.5)}
                     </svg>"""
             elif self.button_type == ButtonType.MINUS_BUTTON:
                 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
@@ -934,7 +934,7 @@ class StreamDeckButton:
                     <rect x="40" y="12" width="25" height="25" fill="{modifier_color}" rx="5" />
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
                     <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
-                    <g transform="translate(14, 14) scale(0.5)">{mdi}</g>
+                    {place_icon(mdi, 14, 14, 0.5)}
                     </svg>"""
             elif self.button_type == ButtonType.ENTITY_BUTTON:
                 state_text = (
@@ -969,7 +969,7 @@ class StreamDeckButton:
                     <rect width="72" height="72" fill="#000" />
                     <text text-anchor="middle" x="35" y="15" fill="#fff" font-size="12">{escape(state_text)}</text>
                     <text text-anchor="middle" x="35" y="65" fill="#fff" font-size="12">{escape(state.name)}</text>
-                    <g transform="translate(16, 12) scale(0.5)">{mdi}</g>
+                    {place_icon(mdi, 16, 12, 0.5)}
                     </svg>"""
         else:
             # Show Entity Icon without name
@@ -979,19 +979,19 @@ class StreamDeckButton:
                     <rect x="40" y="12" width="25" height="25" fill="{modifier_color}" rx="5" />
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
                     <rect x="50" y="17" width="5" height="15" fill="#000" />
-                    <g transform="translate(10, 10) scale(0.7)">{mdi}</g>
+                    {place_icon(mdi, 10, 10, 0.7)}
                     </svg>"""
             elif self.button_type == ButtonType.MINUS_BUTTON:
                 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
                     <rect width="72" height="72" fill="#000" />
                     <rect x="40" y="12" width="25" height="25" fill="{modifier_color}" rx="5" />
                     <rect x="45" y="22" width="15" height="5" fill="#000" />
-                    <g transform="translate(10, 10) scale(0.7)">{mdi}</g>
+                    {place_icon(mdi, 10, 10, 0.7)}
                     </svg>"""
             elif self.button_type == ButtonType.ENTITY_BUTTON:
                 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
                     <rect width="72" height="72" fill="#000" />
-                    <g transform="translate(5, 0) scale(0.8)">{mdi}</g>
+                    {place_icon(mdi, 5, 0, 0.8)}
                     </svg>"""
 
         self.hass.async_create_task(self.api.update_icon(self.uuid, svg))
@@ -1103,6 +1103,27 @@ def on_entity_state_change(hass: HomeAssistant, entry_id: str, event: Event):
         button = StreamDeckButton.from_dict(button_config, hass, entry_id)
         if button.get_entity() == entity_id:
             button.update_icon()
+
+
+_SVG_ICON = re.compile(r'<svg[^>]*viewBox="([^"]+)"[^>]*>(.*)</svg>\s*$', re.DOTALL)
+
+
+def place_icon(icon_svg: str, x: float, y: float, scale: float) -> str:
+    """Place an MDI icon on a 72x72 key, scaled to 72 * scale pixels.
+
+    Stream Deck draws key images with an SVG renderer that ignores nested
+    <svg> elements, so the icon's own <svg> wrapper is replaced by a group
+    that maps its viewBox onto the key.
+    """
+    match = _SVG_ICON.match(icon_svg.strip())
+    if match is None:
+        return ""
+    min_x, min_y, width, _height = (float(v) for v in match.group(1).split())
+    factor = 72 * scale / width
+    return (
+        f'<g transform="translate({x:g}, {y:g}) scale({factor:g}) '
+        f'translate({-min_x or 0:g}, {-min_y or 0:g})">{match.group(2)}</g>'
+    )
 
 
 # Copy of the arduino map() function (https://www.arduino.cc/reference/en/language/functions/math/map/)

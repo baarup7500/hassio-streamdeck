@@ -61,6 +61,9 @@ async def test_locked_lock_needs_long_press(hass, fake_plugin):
     # A locked lock is a red door with no text on the key.
     assert "#db4437" in fake_plugin.icons[UUID]
     assert "<text" not in fake_plugin.icons[UUID]
+    # Stream Deck ignores nested <svg> elements, so the icon must be inline.
+    assert fake_plugin.icons[UUID].count("<svg") == 1
+    assert "<path" in fake_plugin.icons[UUID]
     # A lock is not something + and - can change.
     assert hass.data["streamdeck"][entry.entry_id]["current"] is None
     await _unload(hass, entry)
