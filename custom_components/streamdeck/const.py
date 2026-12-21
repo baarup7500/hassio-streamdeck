@@ -17,6 +17,18 @@ CONF_ENABLED_PLATFORMS = "enabled_platforms"
 CONF_VERSION = "version"
 CONF_SHOW_NAME = "show_name"
 CONF_CLIMATE_STEP = "climate_step"
+CONF_LONG_PRESS_MS = "long_press_ms"
+CONF_DOUBLE_TAP_MS = "double_tap_ms"
+CONF_PRESS_FEEDBACK = "press_feedback"
+
+# Press timing, sent to the Stream Deck plugin (2.1.0+). These match the
+# plugin's own defaults. A double tap time of 0 turns double tap off.
+DEFAULT_LONG_PRESS_MS = 700
+MIN_LONG_PRESS_MS = 200
+MAX_LONG_PRESS_MS = 3000
+DEFAULT_DOUBLE_TAP_MS = 300
+MIN_DOUBLE_TAP_MS = 0
+MAX_DOUBLE_TAP_MS = 1000
 
 TOGGLEABLE_PLATFORMS = [
     climate.DOMAIN,
@@ -47,6 +59,14 @@ DEFAULT_ICONS = {
     "scene": "mdi:palette",
     "button": "mdi:gesture-tap-button",
     "input_button": "mdi:gesture-tap-button",
+    Platform.LOCK: "mdi:lock",
+}
+# Icons for locks that have no icon of their own, by state.
+LOCK_ICONS = {
+    "locked": "mdi:lock",
+    "unlocked": "mdi:lock-open-variant",
+    "open": "mdi:lock-open-variant",
+    "jammed": "mdi:lock-alert",
 }
 # Platforms whose entities run an action when pressed instead of toggling.
 # Maps the platform to the service that is called.
@@ -64,7 +84,11 @@ MIN_CLIMATE_STEP = 0.1
 MAX_CLIMATE_STEP = 5.0
 VOLUME_UP_DOWN_STEPS = 0.1
 
-AVAILABLE_PLATFORMS: list[str] = [*TOGGLEABLE_PLATFORMS, *ACTION_PLATFORMS]
+AVAILABLE_PLATFORMS: list[str] = [
+    *TOGGLEABLE_PLATFORMS,
+    *ACTION_PLATFORMS,
+    Platform.LOCK,
+]
 DEFAULT_PLATFORMS: list[str] = [climate.DOMAIN, Platform.LIGHT]
 
 SELECT_OPTION_UP = ">>PLUS<<"
@@ -78,6 +102,10 @@ SELECT_DEFAULT_OPTIONS = [
 EVENT_APPEAR = "appear"
 EVENT_SHORT_PRESS = "singleTap"
 EVENT_LONG_PRESS = "longPress"
+EVENT_DOUBLE_PRESS = "doubleTap"
+
+FEEDBACK_OK = "ok"
+FEEDBACK_ALERT = "alert"
 
 MDI_PREFIX = "mdi:"
 MDI_DEFAULT = "mdi:help"
@@ -91,3 +119,4 @@ COLOR_ACTIVE = "#fff"
 COLOR_INACTIVE = "#6f6f6f"
 COLOR_UNAVAILABLE = "#6f6f6f"
 COLOR_MODIFIER = "#ffc107"
+COLOR_ALERT = "#db4437"

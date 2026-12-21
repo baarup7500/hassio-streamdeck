@@ -31,10 +31,16 @@
         "data": {
           "show_name": "Show Entity Name",
           "enabled_platforms": "Enabled Platforms",
-          "climate_step": "Thermostat step for +/-"
+          "climate_step": "Thermostat step for +/-",
+          "press_feedback": "Show a check mark or warning after a press",
+          "long_press_ms": "Hold time for a long press",
+          "double_tap_ms": "Wait time for a double tap"
         },
         "data_description": {
-          "climate_step": "How many degrees the target temperature changes per press on + or -."
+          "climate_step": "How many degrees the target temperature changes per press on + or -.",
+          "press_feedback": "Flashes Stream Deck's check mark when a script, scene or button ran, and a warning when a press did nothing (entity unavailable, call failed, lock needs a long press). Needs plugin 2.1.0.",
+          "long_press_ms": "How long a key must be held to count as held. Needs plugin 2.1.0.",
+          "double_tap_ms": "How long to wait for a second tap. A single tap is sent after this wait, so a lower value makes keys react faster. 0 turns double tap off and single taps are sent at once. Needs plugin 2.1.0."
         }
       }
     },

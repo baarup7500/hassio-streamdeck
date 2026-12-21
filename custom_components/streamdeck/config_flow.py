@@ -19,14 +19,23 @@ from .const import (
     AVAILABLE_PLATFORMS,
     CONF_BUTTONS,
     CONF_CLIMATE_STEP,
+    CONF_DOUBLE_TAP_MS,
     CONF_ENABLED_PLATFORMS,
+    CONF_LONG_PRESS_MS,
+    CONF_PRESS_FEEDBACK,
     CONF_SHOW_NAME,
     CONF_VERSION,
     DEFAULT_CLIMATE_STEP,
+    DEFAULT_DOUBLE_TAP_MS,
+    DEFAULT_LONG_PRESS_MS,
     DEFAULT_PLATFORMS,
     DOMAIN,
     MAX_CLIMATE_STEP,
+    MAX_DOUBLE_TAP_MS,
+    MAX_LONG_PRESS_MS,
     MIN_CLIMATE_STEP,
+    MIN_DOUBLE_TAP_MS,
+    MIN_LONG_PRESS_MS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -193,6 +202,9 @@ class OptionsFlowHandler(OptionsFlow):
                 CONF_SHOW_NAME: user_input[CONF_SHOW_NAME],
                 CONF_ENABLED_PLATFORMS: user_input[CONF_ENABLED_PLATFORMS],
                 CONF_CLIMATE_STEP: float(user_input[CONF_CLIMATE_STEP]),
+                CONF_PRESS_FEEDBACK: user_input[CONF_PRESS_FEEDBACK],
+                CONF_LONG_PRESS_MS: int(user_input[CONF_LONG_PRESS_MS]),
+                CONF_DOUBLE_TAP_MS: int(user_input[CONF_DOUBLE_TAP_MS]),
             }
             changed = self.hass.config_entries.async_update_entry(
                 self.config_entry,
@@ -236,6 +248,38 @@ class OptionsFlowHandler(OptionsFlow):
                             max=MAX_CLIMATE_STEP,
                             step=0.1,
                             unit_of_measurement="°",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_PRESS_FEEDBACK,
+                        default=self.config_entry.data.get(CONF_PRESS_FEEDBACK, True),
+                    ): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_LONG_PRESS_MS,
+                        default=self.config_entry.data.get(
+                            CONF_LONG_PRESS_MS, DEFAULT_LONG_PRESS_MS
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_LONG_PRESS_MS,
+                            max=MAX_LONG_PRESS_MS,
+                            step=50,
+                            unit_of_measurement="ms",
+                            mode=selector.NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_DOUBLE_TAP_MS,
+                        default=self.config_entry.data.get(
+                            CONF_DOUBLE_TAP_MS, DEFAULT_DOUBLE_TAP_MS
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=MIN_DOUBLE_TAP_MS,
+                            max=MAX_DOUBLE_TAP_MS,
+                            step=50,
+                            unit_of_measurement="ms",
                             mode=selector.NumberSelectorMode.BOX,
                         )
                     ),
