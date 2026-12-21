@@ -23,6 +23,7 @@ PLUGIN_INFO = "/sd/info"
 PLUGIN_ICON = "/sd/icon"
 PLUGIN_FEEDBACK = "/sd/feedback"
 PLUGIN_CONFIG = "/sd/config"
+PLUGIN_ENTITIES = "/sd/entities"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=5)
 # The plugin broadcasts a status event every 10 seconds, so 60 seconds of
@@ -105,6 +106,9 @@ class SDWebsocketMessage:
         args = obj["args"]
         if args == {} or isinstance(args, str):
             self.args: Any = args
+        elif isinstance(args, dict) and "buttons" not in args:
+            # Plain event data, such as selectEntity's {"uuid", "entity"}.
+            self.args = args
         else:
             self.args = SDInfo(args)
 
@@ -245,6 +249,28 @@ class StreamDeckApi:
                 return True
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             _LOGGER.debug("Error sending press timing to %s: %s", url, err)
+            return False
+
+    async def set_entities(
+        self, options: list[dict[str, str]], current: dict[str, str]
+    ) -> bool | None:
+        """Send the entities a key can be linked to, for the key settings in Stream Deck.
+
+        Returns True when the plugin took it, None when the plugin is too old
+        (before 2.2.0) to support it, and False on any other error.
+        """
+        url = f"{self._base_url}{PLUGIN_ENTITIES}"
+        try:
+            async with self._session.post(
+                url,
+                json={"options": options, "current": current},
+                timeout=REQUEST_TIMEOUT,
+            ) as res:
+                if res.status == 404:
+                    return None
+                return res.status == 200
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            _LOGGER.debug("Error sending entities to %s: %s", url, err)
             return False
 
     def _on_message(self, msg: str) -> None:
