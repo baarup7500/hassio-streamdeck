@@ -37,12 +37,14 @@ press runs the script or scene, or presses the button.
 
 Locks can be linked too (enable the `lock` platform). A tap locks the lock. A
 locked lock is only unlocked by holding the key (long press), so a stray tap
-never opens the door; a tap on a locked lock shows a warning instead.
+never opens the door; a tap on a locked lock shows a warning instead. A lock
+key shows only a large door icon: a red closed door when locked, a green open
+door when unlocked, and yellow while it is locking, unlocking or jammed.
 
 ### What the keys show
 Each key draws the linked entity's icon in its state color: yellow when on,
-playing, heating or unlocked, blue when off or locked, grey when unavailable
-and red when a lock is jammed. With **Show Entity Name** on, the key also shows
+playing or heating, blue when off and grey when unavailable (locks use their
+own red and green, see above). With **Show Entity Name** on, the key also shows
 the entity's name and its state, such as brightness in %, target temperature
 or volume. The key is redrawn every time the entity changes, whether it was
 changed from the Stream Deck or anywhere else.

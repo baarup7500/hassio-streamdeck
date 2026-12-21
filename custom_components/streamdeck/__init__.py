@@ -57,12 +57,13 @@ from .const import (
     ACTION_PLATFORMS,
     ATTR_UUID,
     COLOR_ACTIVE,
-    COLOR_ALERT,
     COLOR_INACTIVE,
+    COLOR_LOCKED,
     COLOR_MODIFIER,
     COLOR_OFF,
     COLOR_ON,
     COLOR_UNAVAILABLE,
+    COLOR_UNLOCKED,
     CONF_BUTTONS,
     CONF_CLIMATE_STEP,
     CONF_DOUBLE_TAP_MS,
@@ -99,8 +100,7 @@ from .const import (
 )
 
 LOCK_STATE_LOCKED = "locked"
-LOCK_STATE_JAMMED = "jammed"
-LOCK_STATES_OPEN = ("unlocked", "open", "opening", "unlocking")
+LOCK_STATES_OPEN = ("unlocked", "open", "opening")
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SELECT, Platform.EVENT]
@@ -854,13 +854,14 @@ class StreamDeckButton:
         if state.state == STATE_UNAVAILABLE:
             icon_color = COLOR_UNAVAILABLE
         elif state.domain == Platform.LOCK:
-            # Unlocked stands out in the "on" color, a jammed lock in red.
-            if state.state == LOCK_STATE_JAMMED:
-                icon_color = COLOR_ALERT
+            # Red when locked, green when unlocked, yellow while it is
+            # locking, unlocking or jammed.
+            if state.state == LOCK_STATE_LOCKED:
+                icon_color = COLOR_LOCKED
             elif state.state in LOCK_STATES_OPEN:
-                icon_color = COLOR_ON
+                icon_color = COLOR_UNLOCKED
             else:
-                icon_color = COLOR_OFF
+                icon_color = COLOR_ON
         elif (
             state.state == STATE_ON
             or (state.domain == Platform.MEDIA_PLAYER and state.state != STATE_OFF)
@@ -908,7 +909,16 @@ class StreamDeckButton:
             mdi_string = mdi_string.split(":", 1)[1]
         mdi = MDI.get_icon(mdi_string, icon_color)
 
-        if self.hass.data[DOMAIN][self.entry_id][CONF_SHOW_NAME] is True:
+        if (
+            self.button_type == ButtonType.ENTITY_BUTTON
+            and state.domain == Platform.LOCK
+        ):
+            # A lock key shows only a large door icon; its color is the state.
+            svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
+                <rect width="72" height="72" fill="#000" />
+                <g transform="translate(5, 0) scale(0.85)">{mdi}</g>
+                </svg>"""
+        elif self.hass.data[DOMAIN][self.entry_id][CONF_SHOW_NAME] is True:
             if self.button_type == ButtonType.PLUS_BUTTON:
                 svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
                     <rect width="72" height="72" fill="#000" />

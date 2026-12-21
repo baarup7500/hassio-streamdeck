@@ -29,7 +29,7 @@ async def _unload(hass, entry):
 
 @pytest.mark.allow_hosts(["127.0.0.1"])
 async def test_lock_tap_locks(hass, fake_plugin):
-    """A tap on an unlocked lock locks it, and the key turns the "on" color."""
+    """A tap on an unlocked lock locks it. An unlocked lock is a green door."""
     hass.states.async_set("lock.front", "unlocked", {"friendly_name": "Front"})
     lock = async_mock_service(hass, "lock", "lock")
     unlock = async_mock_service(hass, "lock", "unlock")
@@ -39,7 +39,7 @@ async def test_lock_tap_locks(hass, fake_plugin):
     await _tap(hass, fake_plugin)
 
     assert len(lock) == 1 and not unlock
-    assert "#ffc107" in fake_plugin.icons[UUID]
+    assert "#4caf50" in fake_plugin.icons[UUID]
     await _unload(hass, entry)
 
 
@@ -58,6 +58,9 @@ async def test_locked_lock_needs_long_press(hass, fake_plugin):
 
     await _send(hass, fake_plugin, "longPress")
     assert len(unlock) == 1 and not lock
+    # A locked lock is a red door with no text on the key.
+    assert "#db4437" in fake_plugin.icons[UUID]
+    assert "<text" not in fake_plugin.icons[UUID]
     # A lock is not something + and - can change.
     assert hass.data["streamdeck"][entry.entry_id]["current"] is None
     await _unload(hass, entry)
