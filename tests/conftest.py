@@ -44,7 +44,12 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 async def fake_plugin(socket_enabled):
     """Run a fake Stream Deck plugin (HTTP + websocket) on 127.0.0.1:6153."""
     state = SimpleNamespace(
-        icons={}, clients=[], info=copy.deepcopy(INFO), feedback=[], timing=[]
+        icons={},
+        clients=[],
+        info=copy.deepcopy(INFO),
+        feedback=[],
+        timing=[],
+        entities=[],
     )
 
     async def info(_request):
@@ -62,6 +67,10 @@ async def fake_plugin(socket_enabled):
         state.timing.append(await request.json())
         return web.json_response(state.timing[-1])
 
+    async def entities_post(request):
+        state.entities.append(await request.json())
+        return web.Response(text="Entities received")
+
     async def websocket(request):
         ws = web.WebSocketResponse()
         await ws.prepare(request)
@@ -76,6 +85,7 @@ async def fake_plugin(socket_enabled):
     app.router.add_post("/sd/icon/{uuid}", icon_post)
     app.router.add_post("/sd/feedback/{uuid}", feedback_post)
     app.router.add_post("/sd/config", config_post)
+    app.router.add_post("/sd/entities", entities_post)
     app.router.add_get("/", websocket)
     runner = web.AppRunner(app)
     await runner.setup()

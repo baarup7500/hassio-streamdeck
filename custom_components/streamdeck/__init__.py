@@ -75,6 +75,7 @@ from .const import (
     DATA_API,
     DATA_CURRENT_ENTITY,
     DATA_SELECT_ENTITIES,
+    DATA_SENT_ENTITIES,
     DEFAULT_CLIMATE_STEP,
     DEFAULT_DOUBLE_TAP_MS,
     DEFAULT_ICONS,
@@ -83,6 +84,7 @@ from .const import (
     DOMAIN,
     EVENT_APPEAR,
     EVENT_LONG_PRESS,
+    EVENT_SELECT_ENTITY,
     EVENT_SHORT_PRESS,
     FEEDBACK_ALERT,
     FEEDBACK_OK,
@@ -178,6 +180,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             async_dispatcher_send(
                 hass, f"{DOMAIN}_{entry.entry_id}_{msg.args}_press", msg.event
             )
+        if msg.event == EVENT_SELECT_ENTITY and isinstance(msg.args, dict):
+            on_select_entity(hass, entry, msg.args)
+            return
         if msg.event == EVENT_SHORT_PRESS and isinstance(msg.args, str):
             on_button_press(msg.args)
         elif msg.event == EVENT_APPEAR and isinstance(msg.args, str):
@@ -285,9 +290,80 @@ async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
 
 
 def on_ws_connect(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Redraw all keys and send the press timing when the plugin connects."""
+    """Redraw all keys and send the press timing and entities when the plugin connects."""
     StreamDeckButton.update_all_button_icons(hass, entry.entry_id)
     hass.async_create_task(async_send_timing(hass, entry))
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if isinstance(entry_data, dict):
+        # The plugin may have restarted and lost the list.
+        entry_data.pop(DATA_SENT_ENTITIES, None)
+    hass.async_create_task(async_send_entities(hass, entry))
+
+
+def key_links(entry: ConfigEntry) -> dict[str, str]:
+    """The select option each key is set to, by button ID."""
+    links: dict[str, str] = {}
+    buttons = entry.data.get(CONF_BUTTONS)
+    if not isinstance(buttons, dict):
+        return links
+    for uuid, config in buttons.items():
+        if not isinstance(config, dict):
+            continue
+        button_type = config.get("button_type")
+        if button_type in (ButtonType.PLUS_BUTTON, ButtonType.PLUS_BUTTON.value):
+            links[uuid] = SELECT_OPTION_UP
+        elif button_type in (ButtonType.MINUS_BUTTON, ButtonType.MINUS_BUTTON.value):
+            links[uuid] = SELECT_OPTION_DOWN
+        else:
+            links[uuid] = config.get("entity") or ""
+    return links
+
+
+async def async_send_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Send the entities a key can control to the plugin's key settings (2.2.0+)."""
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if not isinstance(entry_data, dict):
+        return
+    options = []
+    for option in select_options(hass, entry):
+        state = hass.states.get(option) if "." in option else None
+        options.append({"id": option, "name": state.name if state else option})
+    current = key_links(entry)
+    payload = (options, current)
+    if entry_data.get(DATA_SENT_ENTITIES) == payload:
+        return
+    api: StreamDeckApi = entry_data[DATA_API]
+    if await api.set_entities(options, current):
+        entry_data[DATA_SENT_ENTITIES] = payload
+
+
+@callback
+def on_select_entity(hass: HomeAssistant, entry: ConfigEntry, args: dict) -> None:
+    """A key was linked to an entity in the Stream Deck app."""
+    uuid = args.get("uuid")
+    entity = args.get("entity")
+    if not isinstance(uuid, str) or not isinstance(entity, str):
+        return
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
+    for select in entry_data.get(DATA_SELECT_ENTITIES, []):
+        if select.btn_uuid != uuid or select.entity_id is None:
+            continue
+        if entity not in select.options:
+            _LOGGER.warning(
+                "Stream Deck key %s: %s can't be picked; enable its platform first",
+                uuid,
+                entity,
+            )
+            return
+        hass.async_create_task(
+            hass.services.async_call(
+                "select",
+                "select_option",
+                {ATTR_ENTITY_ID: select.entity_id, "option": entity},
+            )
+        )
+        return
+    _LOGGER.debug("Stream Deck key %s is not known yet, ignoring link", uuid)
 
 
 def press_timing(entry: ConfigEntry) -> tuple[int, int]:
@@ -341,6 +417,7 @@ class StreamDeckSelect(SelectEntity):
         self._attr_device_info = device
         self._sd_entry_id = entry_id
         self._btn_uuid = uuid
+        self.btn_uuid = uuid
         self._enabled_platforms = enabled_platforms
         self._attr_options = options or SELECT_DEFAULT_OPTIONS
         self._attr_current_option = initial
@@ -397,6 +474,8 @@ class StreamDeckSelect(SelectEntity):
                 self._sd_entry_id,
             )
         button.update_icon()
+        self.async_write_ha_state()
+        self.hass.async_create_task(async_send_entities(self.hass, entry))
 
     async def async_set_options(self, options: list[str]) -> None:
         """Set options."""
@@ -1064,6 +1143,7 @@ def refresh_select_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
     for select in entry_data.get(DATA_SELECT_ENTITIES, []):
         if select.hass is not None and select.options != options:
             hass.async_create_task(select.async_set_options(options))
+    hass.async_create_task(async_send_entities(hass, entry))
 
 
 def on_entity_state_change(hass: HomeAssistant, entry_id: str, event: Event):

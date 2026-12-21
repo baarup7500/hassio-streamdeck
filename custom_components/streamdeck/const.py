@@ -10,6 +10,7 @@ MANUFACTURER = "Elgato"
 DATA_API = "api"
 DATA_CURRENT_ENTITY = "current"
 DATA_SELECT_ENTITIES = "select"
+DATA_SENT_ENTITIES = "sent_entities"
 
 # Config entry const
 CONF_BUTTONS = "buttons"
@@ -106,6 +107,7 @@ EVENT_APPEAR = "appear"
 EVENT_SHORT_PRESS = "singleTap"
 EVENT_LONG_PRESS = "longPress"
 EVENT_DOUBLE_PRESS = "doubleTap"
+EVENT_SELECT_ENTITY = "selectEntity"
 
 FEEDBACK_OK = "ok"
 FEEDBACK_ALERT = "alert"

@@ -55,6 +55,13 @@ a script, scene or button ran, or when a long press picked what `>>PLUS<<` and
 entity is unavailable, the call failed, or a locked lock was tapped). Turn it
 off with **Show a check mark or warning after a press** under **Configure**.
 
+### Picking the entity in the Stream Deck app
+With plugin 2.2.0 or newer you can also link a key from the Stream Deck app.
+Select the key: its settings show the button ID, whether Home Assistant is
+connected, and a searchable list of the entities you enabled under
+**Configure**, plus `>>PLUS<<` and `>>MINUS<<`. Picking one does the same as
+changing the key's select entity in Home Assistant.
+
 ### Press timing
 Under **Configure** you can set how long a key must be held to count as a long
 press (700 ms by default) and how long to wait for a second tap (300 ms by
