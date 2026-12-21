@@ -56,5 +56,22 @@
       "name": "Dump Config Entries",
       "description": "Dump Integration Config Entries"
     }
+  },
+  "entity": {
+    "event": {
+      "button": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "press_start": "Pushed down",
+              "press_end": "Released",
+              "single_press": "Tapped once",
+              "multi_press": "Tapped twice",
+              "long_press_start": "Held"
+            }
+          }
+        }
+      }
+    }
   }
 }

@@ -29,11 +29,24 @@ You can select the Entity from a list of available Entities.
 You can also select the `>>PLUS<<` or `>>MINUS<<` option to be able to control `light` brightness, temperature of `climate` platform entities or volume of `media_player` platform entities.
 
 ## Automations
-Every button press can start an automation. In the automation editor pick
-**Device**, choose your Stream Deck, and pick a trigger such as
-`Button "happy-cat-12" tapped twice`. The button id is shown in the button's
-settings in the Stream Deck app. Available triggers: tapped once, tapped twice,
-held, pushed down and released.
+Every button press can start an automation. Each button you place on the
+Stream Deck (the Home Assistant action in the Stream Deck app) gets its own
+entities, so a Stream Deck with one placed button shows one button in Home
+Assistant.
+
+There are two ways to pick a press in the automation editor:
+
+- **Event entity (easiest):** click **Add trigger**, search for your Stream
+  Deck device and pick **Event received** on the button's
+  `<button id> (x|y) press` entity. Then choose the press: tapped once,
+  tapped twice, held, pushed down or released.
+- **Device trigger:** click **Add trigger**, open the **Triggers** tab, pick
+  **Device** under *Generic*, choose your Stream Deck, and pick a trigger such as
+  `Button "happy-cat-12" tapped twice`. The new trigger picker in Home Assistant
+  2026 does not list device triggers when you search for the device itself.
+
+The button id is shown in the button's settings in the Stream Deck app and in
+the entity names, together with the button's column and row.
 
 The integration also fires these events, with `event_data` set to the button id,
 `host` set to the Stream Deck's address and `device_id` set to its device:

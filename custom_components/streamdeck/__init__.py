@@ -46,6 +46,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .api import SDWebsocketMessage, StreamDeckApi
@@ -85,7 +86,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[Platform] = [Platform.SELECT]
+PLATFORMS: list[Platform] = [Platform.SELECT, Platform.EVENT]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -150,13 +151,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     def on_ws_message(msg: SDWebsocketMessage):
         event_data = {CONF_HOST: host, CONF_EVENT_DATA: msg.args}
-        device = dr.async_get(hass).async_get_device(
-            identifiers={(DOMAIN, entry.data.get(CONF_UNIQUE_ID))}
-        )
+        device = _get_device(hass, entry)
         if device is not None:
             # Lets device triggers match the event to this Stream Deck.
             event_data[ATTR_DEVICE_ID] = device.id
         hass.bus.async_fire(f"{DOMAIN}_{msg.event}", event_data)
+        if isinstance(msg.args, str):
+            # Feeds the button's event entity.
+            async_dispatcher_send(
+                hass, f"{DOMAIN}_{entry.entry_id}_{msg.args}_press", msg.event
+            )
         if msg.event == EVENT_SHORT_PRESS and isinstance(msg.args, str):
             on_button_press(msg.args)
         elif msg.event == EVENT_APPEAR and isinstance(msg.args, str):
@@ -245,7 +249,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     api: StreamDeckApi = hass.data[DOMAIN][entry.entry_id][DATA_API]
     api.stop_websocket_loop()
     if unload_ok := await hass.config_entries.async_unload_platforms(
-        entry, [Platform.SELECT]
+        entry, PLATFORMS
     ):
         hass.data[DOMAIN].pop(entry.entry_id)
     return unload_ok
@@ -858,6 +862,16 @@ def get_unique_id(name: str, sensor_type: str | None = None):
     if sensor_type is not None:
         return f"{sensor_type}.{res}"
     return res
+
+
+def _get_device(hass: HomeAssistant, entry: ConfigEntry) -> dr.DeviceEntry | None:
+    """Find the device registry entry of a Stream Deck config entry."""
+    registry = dr.async_get(hass)
+    identifier = (DOMAIN, entry.data.get(CONF_UNIQUE_ID))
+    if hasattr(registry, "async_get_device_by_identifier"):
+        # Home Assistant 2026.12+, where async_get_device is deprecated.
+        return registry.async_get_device_by_identifier(identifier, entry.entry_id)
+    return registry.async_get_device(identifiers={identifier})
 
 
 def device_info(entry) -> DeviceInfo:
