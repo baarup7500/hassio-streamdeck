@@ -56,5 +56,22 @@
       "name": "Dump konfigurationsposter",
       "description": "Dumper integrationens konfigurationsposter"
     }
+  },
+  "entity": {
+    "event": {
+      "button": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "press_start": "Trykket ned",
+              "press_end": "Sluppet",
+              "single_press": "Trykket én gang",
+              "multi_press": "Trykket to gange",
+              "long_press_start": "Holdt inde"
+            }
+          }
+        }
+      }
+    }
   }
 }
